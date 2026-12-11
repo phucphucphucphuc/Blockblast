@@ -410,11 +410,22 @@
     // Explosion particles at cleared cell centers
     const boardRect = boardEl.getBoundingClientRect();
     const cellSize = boardRect.width / BOARD_SIZE;
-    const wrapperRect = boardWrapper.getBoundingClientRect();
 
     uniqueCells.forEach(({ r, c }) => {
-      const centerX = (c + 0.5) * cellSize;
-      const centerY = (r + 0.5) * cellSize;
+      // Get the cell element to calculate its position relative to boardWrapper
+      const cellEl = $(`.cell[data-r="${r}"][data-c="${c}"]`, boardEl);
+      if (!cellEl) return;
+
+      const cellRect = cellEl.getBoundingClientRect();
+      const wrapperRect = boardWrapper.getBoundingClientRect();
+
+      // Position relative to boardWrapper
+      const centerX = cellRect.left - wrapperRect.left + cellRect.width / 2;
+      const centerY = cellRect.top - wrapperRect.top + cellRect.height / 2;
+      const particleSize = Math.min(cellRect.width, cellRect.height) * 0.7;
+
+      // Get the cell's color
+      const cellColor = cellEl.style.background || COLOR_VARS[0];
 
       // Create 8 particles per cell, exploding outward
       for (let i = 0; i < 8; i++) {
@@ -428,20 +439,15 @@
         particle.style.position = 'absolute';
         particle.style.left = `${centerX}px`;
         particle.style.top = `${centerY}px`;
-        particle.style.width = `${cellSize * 0.6}px`;
-        particle.style.height = `${cellSize * 0.6}px`;
+        particle.style.width = `${particleSize}px`;
+        particle.style.height = `${particleSize}px`;
         particle.style.borderRadius = '25%';
         particle.style.transformOrigin = 'center';
         particle.style.pointerEvents = 'none';
         particle.style.zIndex = '100';
+        particle.style.background = cellColor;
         particle.style.setProperty('--tx', `${tx}px`);
         particle.style.setProperty('--ty', `${ty}px`);
-
-        // Use the cell's color
-        const cellEl = $(`.cell[data-r="${r}"][data-c="${c}"]`, boardEl);
-        if (cellEl) {
-          particle.style.background = cellEl.style.background || COLOR_VARS[0];
-        }
 
         boardWrapper.appendChild(particle);
 
@@ -703,15 +709,17 @@
 
     showGhostAt(x, y, false);
 
-    // Check hover over board (using cursor position, not ghost position)
+    // Check hover over board using GHOST position for highlighting
     const boardRect = boardEl.getBoundingClientRect();
-    const overBoard = clientX >= boardRect.left && clientX <= boardRect.right &&
-                      clientY >= boardRect.top && clientY <= boardRect.bottom;
+    const ghostX = x;
+    const ghostY = y;
+    const overBoard = ghostX >= boardRect.left && ghostX <= boardRect.right &&
+                      ghostY >= boardRect.top && ghostY <= boardRect.bottom;
 
     if (overBoard) {
       const cellSize = boardRect.width / BOARD_SIZE;
-      const col = Math.floor((clientX - boardRect.left) / cellSize);
-      const row = Math.floor((clientY - boardRect.top) / cellSize);
+      const col = Math.floor((ghostX - boardRect.left) / cellSize);
+      const row = Math.floor((ghostY - boardRect.top) / cellSize);
 
       if (inBounds(row, col)) {
         cursorPos = { r: row, c: col };
@@ -733,15 +741,15 @@
     const clientY = e.clientY || e.changedTouches?.[0]?.clientY || 0;
 
     const boardRect = boardEl.getBoundingClientRect();
-    const overBoard = clientX >= boardRect.left && clientX <= boardRect.right &&
-                      clientY >= boardRect.top && clientY <= boardRect.bottom;
+    // Use ghost position (cursor + offset) for overBoard check, consistent with moveDrag
+    const ghostX = clientX + GHOST_OFFSET_X;
+    const ghostY = clientY + GHOST_OFFSET_Y;
+    const overBoard = ghostX >= boardRect.left && ghostX <= boardRect.right &&
+                      ghostY >= boardRect.top && ghostY <= boardRect.bottom;
 
     let placed = false;
     if (overBoard) {
       const cellSize = boardRect.width / BOARD_SIZE;
-      // Use ghost position (cursor + offset) for placement, so piece lands where ghost appears
-      const ghostX = clientX + GHOST_OFFSET_X;
-      const ghostY = clientY + GHOST_OFFSET_Y;
       const col = Math.floor((ghostX - boardRect.left) / cellSize);
       const row = Math.floor((ghostY - boardRect.top) / cellSize);
 
