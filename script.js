@@ -400,6 +400,56 @@
       if (cellEl) cellEl.classList.add('clearing');
     });
 
+    // Screen shake
+    const boardWrapper = $('#board-wrapper');
+    if (boardWrapper) {
+      boardWrapper.classList.add('shaking');
+      setTimeout(() => boardWrapper.classList.remove('shaking'), 300);
+    }
+
+    // Explosion particles at cleared cell centers
+    const boardRect = boardEl.getBoundingClientRect();
+    const cellSize = boardRect.width / BOARD_SIZE;
+    const wrapperRect = boardWrapper.getBoundingClientRect();
+
+    uniqueCells.forEach(({ r, c }) => {
+      const centerX = (c + 0.5) * cellSize;
+      const centerY = (r + 0.5) * cellSize;
+
+      // Create 8 particles per cell, exploding outward
+      for (let i = 0; i < 8; i++) {
+        const angle = (i / 8) * Math.PI * 2;
+        const distance = 40 + Math.random() * 30;
+        const tx = Math.cos(angle) * distance;
+        const ty = Math.sin(angle) * distance;
+
+        const particle = document.createElement('div');
+        particle.className = 'cell exploding';
+        particle.style.position = 'absolute';
+        particle.style.left = `${centerX}px`;
+        particle.style.top = `${centerY}px`;
+        particle.style.width = `${cellSize * 0.6}px`;
+        particle.style.height = `${cellSize * 0.6}px`;
+        particle.style.borderRadius = '25%';
+        particle.style.transformOrigin = 'center';
+        particle.style.pointerEvents = 'none';
+        particle.style.zIndex = '100';
+        particle.style.setProperty('--tx', `${tx}px`);
+        particle.style.setProperty('--ty', `${ty}px`);
+
+        // Use the cell's color
+        const cellEl = $(`.cell[data-r="${r}"][data-c="${c}"]`, boardEl);
+        if (cellEl) {
+          particle.style.background = cellEl.style.background || COLOR_VARS[0];
+        }
+
+        boardWrapper.appendChild(particle);
+
+        // Remove after animation
+        setTimeout(() => particle.remove(), 400);
+      }
+    });
+
     setTimeout(() => {
       uniqueCells.forEach(({ r, c }) => setCell(r, c, 0));
       renderBoard();
@@ -616,6 +666,11 @@
   }
 
   // Drag handling
+  
+  // Ghost piece offset from cursor (pixels up and left) so it doesn't obscure the view
+  const GHOST_OFFSET_X = -64;
+  const GHOST_OFFSET_Y = -128;
+
   function startDrag(e, index) {
     if (gameOver || animating || !tray[index]) return;
     const piece = tray[index];
@@ -624,21 +679,14 @@
     dragState.pieceIndex = index;
     dragState.pieceDef = piece;
 
-    const trayEl = e.currentTarget;
-    const rect = trayEl.getBoundingClientRect();
-    const pieceMini = $('.piece-mini', trayEl);
-    const miniRect = pieceMini.getBoundingClientRect();
-
-    dragState.offsetX = (e.clientX || e.touches?.[0]?.clientX || 0) - miniRect.left;
-    dragState.offsetY = (e.clientY || e.touches?.[0]?.clientY || 0) - miniRect.top;
-
     buildGhostPiece(piece);
     selectedTrayIndex = index;
     renderTray();
 
     const clientX = e.clientX || e.touches?.[0]?.clientX || 0;
     const clientY = e.clientY || e.touches?.[0]?.clientY || 0;
-    showGhostAt(clientX - dragState.offsetX, clientY - dragState.offsetY, false);
+    // Position ghost at cursor + fixed offset
+    showGhostAt(clientX + GHOST_OFFSET_X, clientY + GHOST_OFFSET_Y, false);
 
     e.preventDefault();
   }
@@ -649,12 +697,13 @@
     const clientX = e.clientX || e.touches?.[0]?.clientX || 0;
     const clientY = e.clientY || e.touches?.[0]?.clientY || 0;
 
-    const x = clientX - dragState.offsetX;
-    const y = clientY - dragState.offsetY;
+    // Position ghost at cursor + fixed offset
+    const x = clientX + GHOST_OFFSET_X;
+    const y = clientY + GHOST_OFFSET_Y;
 
     showGhostAt(x, y, false);
 
-    // Check hover over board
+    // Check hover over board (using cursor position, not ghost position)
     const boardRect = boardEl.getBoundingClientRect();
     const overBoard = clientX >= boardRect.left && clientX <= boardRect.right &&
                       clientY >= boardRect.top && clientY <= boardRect.bottom;
@@ -690,8 +739,11 @@
     let placed = false;
     if (overBoard) {
       const cellSize = boardRect.width / BOARD_SIZE;
-      const col = Math.floor((clientX - boardRect.left) / cellSize);
-      const row = Math.floor((clientY - boardRect.top) / cellSize);
+      // Use ghost position (cursor + offset) for placement, so piece lands where ghost appears
+      const ghostX = clientX + GHOST_OFFSET_X;
+      const ghostY = clientY + GHOST_OFFSET_Y;
+      const col = Math.floor((ghostX - boardRect.left) / cellSize);
+      const row = Math.floor((ghostY - boardRect.top) / cellSize);
 
       if (inBounds(row, col) && canPlace(dragState.pieceDef, row, col)) {
         tryPlacePiece(dragState.pieceIndex, row, col);
